@@ -7,85 +7,68 @@ description: Use when the user wants to free disk space on macOS, find leftover 
 
 Free disk space without breaking anything.
 
-## Step 1 is always the GUI. No exceptions.
+## The shape of this skill
 
-**Do NOT print a list of candidates as chat text or a markdown table.**
-**Do NOT ask the user to type or paste which items to remove.**
+The scripts gather facts. **You do the judging.** They are `du`, `pkgutil` and
+`lsof` with a nice window on the end — they cannot tell a build cache from the
+only copy of something, and they do not know this machine.
 
-The very first thing you run, before any analysis, before any `du`, is:
+So: run the read-only scan, **read the rows yourself**, investigate what the
+rows cannot answer, and only then put a window in front of the user. A run where
+you pipe `pick.sh` into `clean.sh` without reading anything is a failed run.
 
-```
-bash scripts/pick.sh
-```
+**Two things stay rigid, because they are what keep this safe:**
 
-That opens a **native macOS window** with real checkboxes, sizes and reasons.
-The user clicks. Selections land in `/tmp/macos-cleanup-selected.txt`.
-Nothing is deleted by it.
+- **The GUI is the confirmation step.** Never print the candidate list as a chat
+  table and never ask the user to type or paste paths. Talk *about* rows; do not
+  reproduce them.
+- **Never remove anything the user has not ticked or confirmed.**
 
-Then, after they have picked:
-
-```
-bash scripts/clean.sh
-```
-
-That removes exactly what was ticked and reports the real space reclaimed.
-
-**How things are removed:** pure build caches are deleted outright, because they
-rebuild themselves and the point is to free space now. Everything else goes to
-the **Trash**, so a wrong call costs a drag to undo. Routing through Finder also
-gets past TCC on `~/Library/Containers`, which refuses `rm` even under `sudo`.
-
-Trashed items still take up disk. If anything was trashed, tell the user the
-space is not free until they empty it, and give them the command.
-
-**That is the whole default flow: `pick.sh`, then `clean.sh`.** Two commands.
-A terminal table is a worse version of the window that already exists — building
-one wastes the user's time and forces them to type paths back at you.
-
-### Only fall back to text if the GUI cannot run
-
-- Over SSH, or if `pick.sh` reports the window failed to open:
-  `bash scripts/pick.sh --list`
-- Browser checkboxes instead of the app window: `bash scripts/pick.sh --web`
-- Plain cmd-click dialog, no checkboxes: `bash scripts/pick.sh --native`
-
-### The rule
-
-**Never delete anything the user has not ticked or confirmed.**
-
-`pick.sh` and `scan.sh` are read-only. `clean.sh` touches only the paths in the
-selection file, and refuses protected ones.
-
-### 1b. Full scan (when they want the whole picture)
-
-Use this when the user asks *why* the disk is full, when the machine is slow,
-or when the picker turned up less than expected.
+### 1. Scan, then read the rows
 
 ```
-bash scripts/scan.sh > /tmp/cleanup-scan.txt 2>&1; tail -5 /tmp/cleanup-scan.txt
+bash scripts/candidates.sh
 ```
 
-Read the file. One read-only pass over every install surface, ~60s. It goes
-wider than the picker: Homebrew, npm prefixes, pkg receipts, launch agents,
-orphaned processes, broken symlinks.
+Read-only, deletes nothing, writes `/tmp/macos-cleanup-candidates.tsv`.
 
-If the user said the machine is **slow** (not just full), read
-`reference/slowness.md` first — a runaway process matters more than disk space.
+```
+column -ts$'\t' /tmp/macos-cleanup-candidates.tsv | sort -rn
+```
 
-Findings from the full scan that the picker did not offer (Homebrew formulae,
-npm globals, launch daemons) still go through the table-and-confirm flow below.
+Fields: `size_mb`, `path`, `why`, `class` (`cache`/`orphan`/`ask`), `restore`,
+`lastused`. Read every row. `pick.sh` reuses this scan for 10 minutes, so
+reading first costs nothing.
 
-### 2. Classify every candidate
+### 2. Work out what the rows do not say
 
-For each thing the scan found, decide one of three:
+The TSV is pattern-matching. Before anyone ticks a box, answer these:
 
-| Class | Meaning | Action |
-|---|---|---|
-| **Orphaned** | The app is gone, only its data remains | Recommend removal |
-| **Regenerable** | A cache or store that rebuilds itself | Recommend clearing |
-| **In use** | Evidence says they use it | Keep, say why |
+**What kind of machine is this?** iOS work, Android, Go, Rust, data science? It
+changes which caches are cheap and which are a workday to rebuild.
 
-**Never classify from the name alone.** Get evidence — see step 3.
+```
+ls ~/Library/Developer/Xcode 2>/dev/null; ls ~/.gradle 2>/dev/null; ls ~/code ~/Projects ~/dev 2>/dev/null | head -30
+```
+
+**Is the big stuff even in the list?** The picker has a fixed path list. The
+largest pile on a developer machine is usually project build output or Xcode,
+and it is frequently absent. Check before concluding the picker found it all:
+
+```
+du -sh ~/Library/Developer/Xcode/DerivedData ~/Library/Developer/Xcode/iOS\ DeviceSupport 2>/dev/null; df -H / | tail -1
+```
+
+**Is each `ask` row actually unused?** Run the four checks in step 3 for every
+`ask` row before you say a word about it.
+
+**Does any row have a non-`-` restore cost?** Say the restore command out loud
+before the window opens, not after. `ms-playwright`, `puppeteer`, `Cypress` and
+`~/Library/pnpm/store` all live under cache-looking paths and all need a manual
+command to come back.
+
+If you cannot answer a question from the shell, ask the user. One question is
+cheaper than a wrong deletion.
 
 ### 3. Prove usage before recommending removal
 
@@ -111,7 +94,77 @@ brew uses --installed FORMULA
 
 Empty output means nothing depends on it. Non-empty means **do not remove it**.
 
-### 4. Present one confirmation table
+### 4. Open the window, with your read alongside it
+
+```
+bash scripts/pick.sh
+```
+
+A native macOS window with real checkboxes, sizes and reasons. Selections land
+in `/tmp/macos-cleanup-selected.txt`. It deletes nothing.
+
+Beside it, give **five lines at most** — your judgment, not a re-listing:
+
+- the one or two rows you would not tick, and why
+- any restore command they are about to owe
+- anything large you found that the window does not offer
+- what is missing from the picture entirely (`du` skips TCC-protected dirs, so
+  totals will not sum — say so rather than presenting a wrong number)
+
+If the GUI cannot run — over SSH, or `pick.sh` says the window failed:
+`--list` (plain text), `--web` (browser checkboxes), `--native` (dialog).
+
+### 5. Remove what they ticked
+
+```
+bash scripts/clean.sh
+```
+
+Removes exactly the ticked paths, refuses protected ones, reports real space
+reclaimed. `--dry-run` to preview, `--permanent` to skip the Trash.
+
+**How things are removed:** pure build caches are deleted outright, because they
+rebuild themselves and the point is to free space now. Everything else goes to
+the **Trash**, so a wrong call costs a drag to undo. Routing through Finder also
+gets past TCC on `~/Library/Containers`, which refuses `rm` even under `sudo`.
+
+Trashed items still take up disk. If anything was trashed, tell the user the
+space is not free until they empty it, and give them the command.
+
+### 6. Go wider when the picker was not enough
+
+Use this when the user asks *why* the disk is full, when the machine is slow, or
+when step 2 said the big piles are outside the picker's path list.
+
+```
+bash scripts/scan.sh > /tmp/cleanup-scan.txt 2>&1; tail -5 /tmp/cleanup-scan.txt
+```
+
+Read the file. One read-only pass over every install surface, ~60s: Homebrew,
+npm prefixes, pkg receipts, launch agents, orphaned processes, broken symlinks.
+
+If the user said the machine is **slow** (not just full), read
+`reference/slowness.md` first — a runaway process matters more than disk space.
+
+Findings here have no checkbox UI, so they go through classify-and-confirm
+below.
+
+### 7. Classify what the wide scan turned up
+
+For each thing the scan found, decide one of three:
+
+| Class | Meaning | Action |
+|---|---|---|
+| **Orphaned** | The app is gone, only its data remains | Recommend removal |
+| **Regenerable** | A cache or store that rebuilds itself | Recommend clearing |
+| **In use** | Evidence says they use it | Keep, say why |
+
+**Never classify from the name alone.** Get evidence — same four checks as
+step 3, every time.
+
+### 8. Present one confirmation table
+
+Only for wide-scan findings. Picker rows already had their window.
 
 Group by decision, biggest first. Every row needs a size and a reason.
 
@@ -138,7 +191,7 @@ Group by decision, biggest first. Every row needs a size and a reason.
 
 Then ask once: **"Remove everything in the first table?"** Let them subtract.
 
-### 5. Execute
+### 9. Execute
 
 Read `reference/safety.md` before the first destructive command. It covers the
 four failure modes that will bite you: TCC-protected paths, root-owned paths,
@@ -152,7 +205,9 @@ Order matters:
 4. Then `brew autoremove && brew cleanup`
 5. Then clean broken symlinks and dead PATH lines
 
-### 6. Verify and report
+### 10. Verify and report
+
+Every run ends here, picker or wide scan.
 
 ```
 df -H / | tail -1

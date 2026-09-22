@@ -122,6 +122,7 @@ bash scripts/clean.sh    # removes exactly what you ticked
 cd skills/macos-cleanup
 
 bash scripts/pick.sh              # native macOS window (default)
+bash scripts/pick.sh --rescan     # force a fresh scan (default reuses one <10 min old)
 bash scripts/pick.sh --list       # plain text, for SSH
 bash scripts/pick.sh --web        # checkboxes in your browser
 bash scripts/pick.sh --native     # AppleScript dialog fallback
@@ -130,6 +131,7 @@ bash scripts/clean.sh             # remove what was ticked
 bash scripts/clean.sh --dry-run   # show what would happen, touch nothing
 bash scripts/clean.sh --permanent # skip the Trash, free space immediately
 
+bash scripts/candidates.sh        # just write the candidate TSV, no window
 bash scripts/scan.sh              # full 13-section read-only inventory
 ```
 
@@ -151,6 +153,11 @@ Three classes, and the class picks the removal method:
 Nothing is classified by name alone. Usage is proven from shell history, config
 directories, project markers (`go.mod`, `wrangler.jsonc`, `yarn.lock`), and
 `brew uses --installed`.
+
+The scripts only gather facts. Claude reads the candidate rows itself before the
+window opens — checks what kind of machine this is, whether the big piles are
+even in the list, and what each item costs to restore — and says which rows it
+would leave alone. The window is the confirmation step, not the whole skill.
 
 ---
 

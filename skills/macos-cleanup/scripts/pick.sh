@@ -7,8 +7,16 @@ OUT=/tmp/macos-cleanup-selected.txt
 TSV=/tmp/macos-cleanup-candidates.tsv
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
-echo "Scanning for candidates..." >&2
-TSV="$TSV" bash "$DIR/candidates.sh"
+# Reuse a scan from the last 10 minutes. Claude runs candidates.sh itself to read
+# and reason over the rows before opening the window; without this the du pass
+# would run twice for one cleanup. --rescan forces a fresh pass.
+if [ "$1" = "--rescan" ] || [ -z "$(find "$TSV" -mmin -10 2>/dev/null)" ]; then
+  echo "Scanning for candidates..." >&2
+  TSV="$TSV" bash "$DIR/candidates.sh"
+  [ "$1" = "--rescan" ] && shift
+else
+  echo "Reusing scan from the last 10 minutes ($TSV). --rescan to force." >&2
+fi
 
 [ ! -s "$TSV" ] && { echo "Nothing found over 20 MB." >&2; exit 0; }
 
