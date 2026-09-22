@@ -1,0 +1,31 @@
+{
+  "name": "macos-cleanup",
+  "description": "macOS disk cleanup skill: scan every install surface, prove what is used, remove only what you tick.",
+  "owner": {
+    "name": "Govind Malviya",
+    "url": "https://github.com/GovindMalviya"
+  },
+  "plugins": [
+    {
+      "name": "macos-cleanup",
+      "source": ".",
+      "description": "Frees disk space on macOS without breaking anything. Scans every install surface (Homebrew, npm, .pkg receipts, curl installers, bundle-ID leftovers, Xcode), proves what is actually used, then removes only what you tick in a native picker.",
+      "version": "1.0.0",
+      "metadata": {
+        "categories": [
+          "macos",
+          "disk-space",
+          "maintenance"
+        ],
+        "tags": [
+          "cleanup",
+          "disk space",
+          "homebrew",
+          "xcode",
+          "uninstall",
+          "macos"
+        ]
+      }
+    }
+  ]
+}

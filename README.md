@@ -78,11 +78,17 @@ Every candidate carries a **restore cost**. Items needing a manual command get a
 
 ## Install
 
-```bash
-git clone https://github.com/GovindMalviya/macos-cleanup.git ~/.claude/skills/macos-cleanup
+In Claude Code, add the marketplace, then install the plugin:
+
+```
+/plugin marketplace add GovindMalviya/macos-cleanup
 ```
 
-Then in Claude Code:
+```
+/plugin install macos-cleanup@macos-cleanup
+```
+
+Then run it:
 
 ```
 /macos-cleanup
@@ -90,9 +96,20 @@ Then in Claude Code:
 
 Or just say *"my mac is full"* / *"my mac is slow"*.
 
+<details>
+<summary>Install without the plugin system</summary>
+
+```bash
+git clone https://github.com/GovindMalviya/macos-cleanup.git /tmp/macos-cleanup \
+  && cp -R /tmp/macos-cleanup/skills/macos-cleanup ~/.claude/skills/macos-cleanup
+```
+
+</details>
+
 ### Standalone, without Claude
 
 ```bash
+cd skills/macos-cleanup
 bash scripts/pick.sh     # native window, tick what to remove
 bash scripts/clean.sh    # removes exactly what you ticked
 ```
@@ -102,6 +119,8 @@ bash scripts/clean.sh    # removes exactly what you ticked
 ## Usage
 
 ```bash
+cd skills/macos-cleanup
+
 bash scripts/pick.sh              # native macOS window (default)
 bash scripts/pick.sh --list       # plain text, for SSH
 bash scripts/pick.sh --web        # checkboxes in your browser
@@ -139,16 +158,17 @@ directories, project markers (`go.mod`, `wrangler.jsonc`, `yarn.lock`), and
 
 | File | Purpose |
 |---|---|
-| `SKILL.md` | The workflow Claude follows |
-| `scripts/pick.sh` | GUI picker with text/web/dialog fallbacks |
-| `scripts/candidates.sh` | Read-only candidate detection |
-| `scripts/orphans.sh` | Bundle-ID leftover matching |
-| `scripts/clean.sh` | Removal with Trash routing |
-| `scripts/Picker.swift` | Native window, compiled on first run |
-| `scripts/scan.sh` | Full system inventory |
-| `reference/catalog.md` | Every path worth checking, by restore cost |
-| `reference/safety.md` | TCC, sudo, data dirs, removal order |
-| `reference/slowness.md` | Triage when it's slow, not full |
+| `.claude-plugin/marketplace.json` | Plugin manifest, so the repo installs via `/plugin` |
+| `skills/macos-cleanup/SKILL.md` | The workflow Claude follows |
+| `skills/macos-cleanup/scripts/pick.sh` | GUI picker with text/web/dialog fallbacks |
+| `skills/macos-cleanup/scripts/candidates.sh` | Read-only candidate detection |
+| `skills/macos-cleanup/scripts/orphans.sh` | Bundle-ID leftover matching |
+| `skills/macos-cleanup/scripts/clean.sh` | Removal with Trash routing |
+| `skills/macos-cleanup/scripts/Picker.swift` | Native window, compiled on first run |
+| `skills/macos-cleanup/scripts/scan.sh` | Full system inventory |
+| `skills/macos-cleanup/reference/catalog.md` | Every path worth checking, by restore cost |
+| `skills/macos-cleanup/reference/safety.md` | TCC, sudo, data dirs, removal order |
+| `skills/macos-cleanup/reference/slowness.md` | Triage when it's slow, not full |
 
 ---
 
