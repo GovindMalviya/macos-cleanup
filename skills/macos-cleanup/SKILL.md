@@ -123,6 +123,21 @@ bash scripts/clean.sh
 Removes exactly the ticked paths, refuses protected ones, reports real space
 reclaimed. `--dry-run` to preview, `--permanent` to skip the Trash.
 
+**Run `clean.sh` in the background** (Bash `run_in_background: true`), and do not
+pipe it into `tail`. Deleting a multi-GB pnpm store or Gradle cache can take
+longer than the 10-minute foreground limit; a killed run leaves half-deleted
+caches and no report. Poll `df -H /` meanwhile to show progress.
+
+**Unused packages are rows too** (`scripts/packages.sh`): brew formulae and
+casks, npm globals in every prefix (brew, mise, nvm), uv tools, pipx apps,
+cargo installs, unused mise runtimes, and one `brew autoremove` row for
+orphaned dependencies. A package is offered only when **none** of its commands
+appear in shell history or rc files **and** it is 90+ days old (brew: Cellar
+folder birth time; others: binary access time; casks: Spotlight last-opened
+date). Their class is `pkg`: never pre-checked, removed with the manager's own
+uninstall command, never `rm`, and not recoverable from the Trash. Say the
+restore command for each one ticked.
+
 **How things are removed:** pure build caches are deleted outright, because they
 rebuild themselves and the point is to free space now. Everything else goes to
 the **Trash**, so a wrong call costs a drag to undo. Routing through Finder also
@@ -279,6 +294,7 @@ Highest-yield categories, in order:
 
 - `scripts/pick.sh` — GUI picker (`--list`, `--web`, `--native` fallbacks)
 - `scripts/candidates.sh` — read-only candidate detection, writes the TSV
+- `scripts/packages.sh` — read-only unused-package detection (called by candidates.sh)
 - `scripts/clean.sh` — removes selections (`--dry-run`, `--permanent`)
 - `scripts/Picker.swift` — the native window, compiled and cached on first run
 - `scripts/scan.sh` — the wider read-only inventory pass

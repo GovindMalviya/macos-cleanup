@@ -35,6 +35,8 @@ lastused() {
 add() { # add <path> <why> <class> [restore]
   local p="$1" why="$2" cls="$3" res="${4:--}" s
   [ -e "$p" ] || return
+  # first label wins: the orphan sweep must not re-add a known cache
+  awk -F'\t' -v p="$p" '$2==p{f=1} END{exit !f}' "$TSV" && return
   s=$(mb "$p"); [ -z "$s" ] && return; [ "$s" -lt "$MINMB" ] && return
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$s" "$p" "$why" "$cls" "$res" "$(lastused "$p")" >> "$TSV"
 }
@@ -99,7 +101,9 @@ for d in ~/Library/Application\ Support/* ~/Library/Caches/*; do
     com.apple.*|Apple*|CrashReporter|Caches|Google|Firefox|MobileSync|\
 CloudDocs|AddressBook|CallHistory*|Knowledge|SyncServices|icdd|Dock|\
 iCloud*|Safari*|Notes|Stickies|Screen*|Homebrew|ms-playwright*|pip|\
-CocoaPods|JetBrains|go-build|deno|Cypress|org.swift.swiftpm|ccache) continue ;;
+CocoaPods|JetBrains|go-build|deno|Cypress|org.swift.swiftpm|ccache|\
+Yarn|pnpm|node-gyp|typescript|GeoServices|familycircled|FamilyCircle|\
+CloudKit|PassKit|SiriTTS|Metadata|ColorSync|FileProvider|AddressBook) continue ;;
   esac
   ls -d /Applications/"$n"*.app ~/Applications/"$n"*.app >/dev/null 2>&1 && continue
   pgrep -iq "$n" 2>/dev/null && continue
@@ -156,5 +160,46 @@ if [ -s "$OTSV" ]; then
   fi
 fi
 rm -f "$OTSV"
+
+# ---------- 12. more package caches ----------
+add ~/Library/Caches/Yarn          "Yarn v1 cache"             cache
+add ~/Library/Caches/pnpm          "pnpm metadata cache"       cache
+add ~/Library/Caches/node-gyp      "node-gyp headers"          cache
+add ~/Library/Caches/typescript    "TypeScript type cache"     cache
+add ~/.cache/pre-commit            "pre-commit hook envs"      cache
+add ~/.gradle/wrapper/dists        "Gradle distributions"      cache
+add ~/.android/cache               "Android SDK cache"         cache
+add ~/.pnpm-store                  "pnpm store (old location) - breaks existing node_modules" ask "pnpm install -r"
+
+# ---------- 13. Electron/Chromium app caches (Slack, Discord, VS Code...) ----------
+# Logins live in Local Storage/Cookies, not here. Skipped while the app runs.
+for d in ~/Library/Application\ Support/*/Cache ~/Library/Application\ Support/*/Code\ Cache \
+         ~/Library/Application\ Support/*/GPUCache \
+         ~/Library/Application\ Support/*/Service\ Worker/CacheStorage; do
+  [ -d "$d" ] || continue
+  app=${d#"$HOME/Library/Application Support/"}; app=${app%%/*}
+  pgrep -iqf "$app" 2>/dev/null && continue
+  add "$d" "$app browser cache (app is quit)" cache
+done
+
+# ---------- 14. AI models and emulators: big, re-download is slow ----------
+add ~/.cache/huggingface           "Hugging Face models/datasets - re-downloads on use" ask "re-downloads on next use"
+add ~/.ollama/models               "Ollama models"             ask "ollama pull again for each model"
+add ~/.android/avd                 "Android emulators (their data is lost)" ask "recreate in Android Studio"
+add ~/Library/Android/sdk/system-images "Android emulator images" ask "sdkmanager in Android Studio"
+add ~/.rustup/toolchains           "Rust toolchains (all of them)" ask "rustup toolchain install stable"
+
+# ---------- 15. installers nobody needs once installed ----------
+for a in /Applications/Install\ macOS*.app; do
+  add "$a" "macOS installer app" ask "re-download from the App Store"
+done
+# Old .dmg/.pkg/.iso/.zip in Downloads, untouched 90+ days. Trash, not delete.
+while IFS= read -r f; do
+  add "$f" "old installer/archive in Downloads" ask "-"
+done < <(find ~/Downloads -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.pkg' \
+           -o -name '*.iso' -o -name '*.zip' -o -name '*.xip' \) -mtime +90 2>/dev/null)
+
+# ---------- 16. unused packages: brew, casks, npm globals, uv, pipx, cargo, mise ----------
+TSV="$TSV" bash "$(dirname "$0")/packages.sh" 2>/dev/null
 
 sort -rn -o "$TSV" "$TSV"

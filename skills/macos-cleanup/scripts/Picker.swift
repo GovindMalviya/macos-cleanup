@@ -21,7 +21,8 @@ struct Item: Identifiable {
     var risky: Bool { cls == "ask" }
     var needsRestore: Bool { restore != "-" && !restore.isEmpty }
     var short: String { path.hasPrefix(HOME) ? "~" + path.dropFirst(HOME.count) : path }
-    var fate: String { cls == "cache" ? "deleted" : "Trash" }
+    var isPkg: Bool { cls == "pkg" }
+    var fate: String { cls == "pkg" ? "uninstalled" : cls == "cache" ? "deleted" : "Trash" }
     var isBundle: Bool { cls == "manifest" }
 }
 
@@ -39,7 +40,8 @@ func load() -> [Item] {
         return Item(mb: mb, path: f[1], why: f[2], cls: cls,
                     restore: f.count > 4 ? f[4] : "-",
                     lastUsed: f.count > 5 ? f[5] : "unknown",
-                    on: cls != "ask")
+                    // "pkg" rows are an uninstall, not a Trash move: opt-in too.
+                    on: cls != "ask" && cls != "pkg")
     }.sorted { $0.mb > $1.mb }
 }
 
@@ -50,7 +52,7 @@ final class Model: ObservableObject {
     var totalMB: Int { items.reduce(0) { $0 + $1.mb } }
     // Select All never ticks a risky row; those are opt-in one at a time.
     func setAll(_ v: Bool) {
-        for i in items.indices { items[i].on = v && !items[i].risky }
+        for i in items.indices { items[i].on = v && !items[i].risky && !items[i].isPkg }
     }
     func save() {
         let body = selected.map(\.path).joined(separator: "\n")

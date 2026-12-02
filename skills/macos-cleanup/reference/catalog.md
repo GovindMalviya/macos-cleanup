@@ -211,3 +211,43 @@ tmutil deletelocalsnapshots <date>
 5. `docker system prune -a`
 6. Language package caches
 7. iOS device backups — **only after asking**
+
+## Unused packages — `scripts/packages.sh`
+
+Every manager hides installs from the others. Check all of them:
+
+| Manager | Listed with | Removed with |
+|---|---|---|
+| Homebrew orphans | `brew autoremove -n` | `brew autoremove` |
+| Homebrew formulae | `brew leaves --installed-on-request` | `brew uninstall NAME` |
+| Homebrew casks | `brew info --cask --installed --json=v2` | `brew uninstall --cask NAME` |
+| npm globals | each `lib/node_modules` under brew, mise, nvm | `npm rm -g --prefix PREFIX NAME` |
+| uv / pipx | `uv tool list`, `pipx list --short` | `uv tool uninstall`, `pipx uninstall` |
+| cargo | `cargo install --list` | `cargo uninstall NAME` |
+| mise runtimes | `mise ls` rows with no config source | `mise uninstall TOOL@VER` |
+
+Usage evidence, any one hit keeps it:
+- a command name in shell history **or** shell rc files (fzf, zoxide are wired in, never typed)
+- brew: Cellar folder born < 90 days ago. **Not** binary atime — upgrades and
+  bulk scans bump every brew binary's atime at once, so it lies.
+- casks: Spotlight `kMDItemLastUsedDate` on the .app < 90 days
+
+Libraries with no commands are never offered: something else links them.
+
+## Other big piles
+
+| Path | Tier | Notes |
+|---|---|---|
+| `~/.android/avd` | ask | Emulators; their app data is lost |
+| `~/Library/Android/sdk/system-images` | ask | Re-download in Android Studio |
+| `~/.cache/huggingface` | ask | Shared by every HF tool; slow re-download |
+| `~/.ollama/models` | ask | `ollama pull` each model again |
+| `~/.rustup/toolchains` | ask | `rustup toolchain install stable` |
+| `/Applications/Install macOS*.app` | ask | ~13 GB, re-download from App Store |
+| `~/Downloads/*.dmg/.pkg/.iso/.zip` 90+ days | ask | Trashed, not deleted |
+| `~/Library/Caches/*.ShipIt` | orphan | Old auto-updater payloads |
+| `~/Library/Caches/{Yarn,pnpm,node-gyp,typescript}` | cache | |
+| `~/.gradle/wrapper/dists` | cache | |
+
+Apple caches that look orphaned but are not: `GeoServices`, `CloudKit`,
+`FamilyCircle`, `PassKit`, `SiriTTS`. The orphan sweep skips them.

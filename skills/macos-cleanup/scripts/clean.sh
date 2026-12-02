@@ -41,6 +41,32 @@ declare -a blocked=(); declare -a restores=()
 
 while IFS= read -r p; do
   [ -z "$p" ] && continue
+
+  # Package rows ("manager:name") go through the manager's own uninstall,
+  # never rm. Not recoverable from the Trash, so the restore line is kept.
+  if [[ "$p" =~ ^(brew|cask|npm|uv|pipx|cargo|mise): ]]; then
+    kind=${p%%:*}; name=${p#*:}
+    case "$kind" in
+      brew)  [ "$name" = autoremove ] && cmd=(brew autoremove) \
+                                      || cmd=(brew uninstall "$name") ;;
+      cask)  cmd=(brew uninstall --cask "$name") ;;
+      npm)   cmd=(npm rm -g --prefix "${name%%:*}" "${name#*:}") ;;
+      uv)    cmd=(uv tool uninstall "$name") ;;
+      pipx)  cmd=(pipx uninstall "$name") ;;
+      cargo) cmd=(cargo uninstall "$name") ;;
+      mise)  cmd=(mise uninstall "$name") ;;
+    esac
+    res=$(restoreof "$p")
+    if [ "$MODE" = dry ]; then echo "would RUN      ${cmd[*]}"; continue; fi
+    if "${cmd[@]}" >/dev/null 2>&1; then
+      echo "removed  $p   (${cmd[*]})"; deleted=$((deleted+1))
+      [ -n "$res" ] && [ "$res" != "-" ] && restores+=("$res")
+    else
+      echo "FAILED   $p   (${cmd[*]})"; blocked+=("$p")
+    fi
+    continue
+  fi
+
   [ -e "$p" ] || { echo "skip (gone):  ${p/#$HOME/~}"; continue; }
 
   case "$p" in
@@ -130,6 +156,8 @@ if [ ${#blocked[@]} -gt 0 ]; then
   echo "=== These need you ==="
   for b in "${blocked[@]}"; do
     case "$b" in
+      brew:*|cask:*|npm:*|uv:*|pipx:*|cargo:*|mise:*)
+        echo "  $b — uninstall failed; run it by hand to see the error" ;;
       /opt/*|/usr/local/*|/Library/*)
         echo "  sudo rm -rf \"$b\"      # run with a ! prefix" ;;
       *)

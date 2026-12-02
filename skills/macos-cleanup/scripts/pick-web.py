@@ -14,10 +14,15 @@ rows = []
 with open(TSV) as f:
     for line in f:
         parts = line.rstrip("\n").split("\t")
-        if len(parts) != 3:
+        # 6 fields: size path why class restore lastused (older rows: 3)
+        if len(parts) < 3 or not parts[0].isdigit():
             continue
-        mb, path, why = int(parts[0]), parts[1], parts[2]
-        rows.append((mb, path, why))
+        cls = parts[3] if len(parts) > 3 else "cache"
+        res = parts[4] if len(parts) > 4 and parts[4] != "-" else ""
+        why = parts[2] + (f" · restore: {res}" if res else "")
+        if cls in ("ask", "pkg"):
+            why = "REVIEW: " + why   # opt-in rows stay unchecked
+        rows.append((int(parts[0]), parts[1], why))
 rows.sort(key=lambda r: -r[0])
 
 if not rows:
@@ -29,7 +34,7 @@ def human(mb):
 
 # Anything flagged IN USE stays unchecked; the rest is pre-checked.
 def safe(why):
-    return "IN USE" not in why.upper()
+    return not why.startswith("REVIEW: ")
 
 total = sum(r[0] for r in rows)
 
